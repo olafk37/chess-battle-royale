@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <title>Chess Battle Royale</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body { background: #090b0e; color: #f0f2f5; font-family: system-ui, sans-serif; overflow: hidden; }
+
+    #bg-art {
+      position: fixed; inset: 0; z-index: 1; pointer-events: none;
+      background-color: #090d16;
+      background-image:
+        radial-gradient(circle at 20% 20%, rgba(245, 158, 11, 0.16), transparent 42%),
+        radial-gradient(circle at 82% 78%, rgba(6, 182, 212, 0.16), transparent 45%),
+        linear-gradient(45deg, rgba(255,255,255,0.03) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(255,255,255,0.03) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.03) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.03) 75%);
+      background-size: 100% 100%, 100% 100%, 64px 64px, 64px 64px, 64px 64px, 64px 64px;
+      background-position: 0 0, 0 0, 0 0, 0 32px, 32px -32px, -32px 0;
+    }
+    #bg-svg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; opacity: 0.14; }
+
+    #music-btn {
+      position: fixed; top: 14px; right: 16px; z-index: 60;
+      background: rgba(30, 41, 59, 0.92); color: #fde68a; border: 1px solid #475569;
+      padding: 9px 14px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    #music-btn.on { border-color: #fbbf24; background: #5c4309; box-shadow: 0 0 16px rgba(251,191,36,.45); }
+
+    .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 20; }
+    .lobby-card, .room-shell {
+      background: rgba(22, 29, 43, 0.88); backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 18px; padding: 26px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .lobby-card { width: min(94vw, 820px); }
+    .room-shell { width: min(96vw, 1080px); }
+    h1 { margin-bottom: 16px; font-size: 28px; letter-spacing: 0.5px; color: #ffd166; }
+    .top-bar { display: flex; gap: 10px; margin-bottom: 16px; }
+    input { padding: 11px 14px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 15px; }
+    #name-input { flex: 1; }
+    button { background: #2b3140; color: #fff; border: 1px solid #475569; padding: 10px 16px; border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 700; white-space: nowrap; transition: 0.15s; }
+    button:hover { transform: translateY(-1px); }
+
+    #host-btn { background: linear-gradient(135deg, #f59e0b, #d97706); border-color: #fbbf24; color: #111827; }
+    #join-btn { background: linear-gradient(135deg, #06b6d4, #2563eb); border-color: #38bdf8; color: #f8fafc; }
+    .btn-cancel { background: linear-gradient(135deg, #ef4444, #b91c1c); border-color: #f87171; color: #fff; }
+    .btn-confirm { background: linear-gradient(135deg, #10b981, #059669); border-color: #34d399; color: #ecfdf5; }
+    button.secondary { background: #1e293b; border-color: #38bdf8; color: #bae6fd; }
+
+    .room-list { border: 1px solid #334155; border-radius: 12px; background: rgba(15, 23, 42, 0.9); max-height: 280px; overflow-y: auto; }
+    .room-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid #1e293b; cursor: pointer; }
+    .room-row.selected { background: #1d3254; outline: 1px solid #60a5fa; }
+    .muted { color: #94a3b8; font-size: 13px; }
+    .empty { padding: 26px; text-align: center; color: #64748b; }
+    .error { color: #f87171; font-size: 13px; min-height: 20px; margin-top: 10px; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.72); align-items: center; justify-content: center; z-index: 40; }
+    .modal-box { width: min(92vw, 380px); background: #161d2b; border: 1px solid #475569; border-radius: 14px; padding: 22px; }
+    .modal-box h3 { margin-bottom: 14px; color: #ffd166; }
+    .modal-box input { width: 100%; margin-bottom: 12px; }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+    #room-screen { display: none; }
+    .room-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+
+    .zone-switch-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .zone-btn { border-width: 1.5px; transition: 0.15s; }
+    #btn-zone-waiting { background: rgba(37, 99, 235, 0.22); border-color: #60a5fa; color: #dbeafe; }
+    #btn-zone-waiting:hover, #btn-zone-waiting.active { background: #2563eb; color: #fff; }
+    #btn-zone-contestant { background: rgba(5, 150, 105, 0.22); border-color: #34d399; color: #d1fae5; }
+    #btn-zone-contestant:hover, #btn-zone-contestant.active { background: #059669; color: #fff; }
+    #btn-zone-gm { background: rgba(124, 58, 237, 0.24); border-color: #fbbf24; color: #fde68a; }
+    #btn-zone-gm:hover, #btn-zone-gm.active { background: #7c3aed; color: #fff; }
+
+    #start-btn { background: linear-gradient(135deg, #fbbf24, #f97316); border-color: #fde047; color: #0f172a; padding: 11px 22px; font-size: 15px; }
+    #leave-btn, #game-leave-btn { background: linear-gradient(135deg, #dc2626, #991b1b); border-color: #f87171; color: #fff; }
+
+    .zones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
+    .zone { background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 12px; min-height: 340px; max-height: 440px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+    .zone-title { font-weight: 700; color: #ffd166; padding-bottom: 8px; border-bottom: 1px solid #1e293b; position: sticky; top: 0; background: #0f172a; }
+    .player-card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+    .player-card.ai { border-style: dashed; border-color: #475569; }
+    .mini { padding: 5px 8px; font-size: 12px; border-radius: 7px; }
+    .room-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .host-group { display: none; gap: 10px; align-items: center; }
+    .host-group.show { display: flex; }
+    .ai-switch { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; border: 2px solid #475569; background: #1e293b; color: #94a3b8; }
+    .ai-switch.active { background: #065f46; border-color: #34d399; color: #ecfdf5; }
+    .ai-dot { width: 10px; height: 10px; border-radius: 50%; background: #64748b; }
+    .ai-switch.active .ai-dot { background: #6ee7b7; }
+
+    #game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: none; z-index: 10; cursor: pointer; }
+    #hud { position: fixed; top: 16px; left: 16px; pointer-events: none; background: rgba(15,19,26,.9); padding: 14px 18px; border-radius: 12px; border: 1px solid rgba(255,255,255,.14); z-index: 15; display: none; min-width: 190px; }
+    .stat { font-size: 14px; margin: 4px 0; color: #e2e8f0; font-weight: 600; }
+
+    #top-xp-bar {
+      position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+      pointer-events: none; background: rgba(15,19,26,.92); padding: 8px 16px;
+      border-radius: 12px; border: 1px solid rgba(255,209,102,.35);
+      z-index: 18; display: none; min-width: 260px; text-align: center;
+    }
+    #xp-label { font-size: 13px; color: #fde68a; font-weight: 700; letter-spacing: 0.4px; }
+    .bar-wrap { width: 230px; height: 9px; background: #2a303c; border-radius: 999px; margin: 6px auto 0; overflow: hidden; }
+    #xp-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #34d399); transition: width 0.15s; }
+
+    #promo-banner { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 8px; background: rgba(24,29,40,.94); padding: 12px 18px; border-radius: 14px; border: 1px solid #ffd166; z-index: 25; }
+    #spectate-bar { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); display: none; align-items: center; gap: 10px; background: rgba(15,19,26,.92); padding: 10px 16px; border-radius: 12px; border: 1px solid #38bdf8; z-index: 25; }
+    #game-top-actions { position: fixed; top: 16px; right: 138px; z-index: 60; display: none; gap: 8px; }
+    #killfeed { position: fixed; top: 58px; right: 16px; pointer-events: none; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; z-index: 15; }
+    .feed-item { background: rgba(15,17,23,.85); padding: 6px 12px; border-radius: 6px; font-size: 13px; border-left: 3px solid #ef4444; }
+    .feed-airdrop { border-left-color: #fbbf24; color: #fde68a; }
+    #minimap-wrap { position: fixed; bottom: 16px; right: 16px; pointer-events: none; background: rgba(15,19,26,.9); padding: 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,.15); z-index: 15; display: none; }
+    #countdown-overlay { position: fixed; inset: 0; pointer-events: none; display: none; flex-direction: column; align-items: center; justify-content: center; background: rgba(9,11,14,.68); z-index: 22; }
+    #roulette-wrap { position: relative; width: 228px; height: 228px; margin-bottom: 14px; display: flex; align-items: center; justify-content: center; }
+    #roulette-pointer { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); border-left: 12px solid transparent; border-right: 12px solid transparent; border-top: 22px solid #ffd166; z-index: 3; }
+    #roulette-wheel { width: 214px; height: 214px; border-radius: 50%; border: 6px solid #e2e8f0; background: conic-gradient(#f59e0b 0deg 180deg, #0284c7 180deg 360deg); position: relative; will-change: transform; box-shadow: 0 0 32px rgba(0,0,0,.75); }
+    .wheel-tag { position: absolute; font-size: 14px; font-weight: 800; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.75); }
+    .wheel-tag.sun { top: 28px; right: 24px; }
+    .wheel-tag.rain { bottom: 28px; left: 24px; }
+    #roulette-hub { position: absolute; width: 54px; height: 54px; border-radius: 50%; background: #0f172a; border: 3px solid #ffd166; display: flex; align-items: center; justify-content: center; font-size: 22px; z-index: 2; }
+    #countdown-num { font-size: 84px; font-weight: 900; color: #ffd166; display: none; text-shadow: 0 0 28px rgba(255,209,102,.55); }
+    #countdown-sub { font-size: 16px; background: rgba(15,19,26,.92); padding: 8px 18px; border-radius: 20px; border: 1px solid rgba(255,255,255,.15); }
+    #gameover-modal { position: fixed; inset: 0; background: rgba(0,0,0,.78); display: none; align-items: center; justify-content: center; z-index: 35; }
+    .card { background: #1e222d; padding: 26px; border-radius: 16px; text-align: center; border: 1px solid #3b4254; max-width: 440px; width: 90%; }
+    #btn-modal-back-room {
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      border-color: #fde047; color: #0f172a;
+      box-shadow: 0 6px 20px rgba(245, 158, 11, 0.45);
+    }
+    #btn-modal-back-room:hover { filter: brightness(1.08); box-shadow: 0 8px 26px rgba(251, 191, 36, 0.65); }
+  </style>
+</head>
+<body>
+  <div id="bg-art"></div>
+  <svg id="bg-svg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice">
+    <text x="110" y="180" font-size="180" fill="#fbbf24" font-family="serif">♛</text>
+    <text x="930" y="240" font-size="160" fill="#38bdf8" font-family="serif">♞</text>
+    <text x="260" y="610" font-size="140" fill="#94a3b8" font-family="serif">♜</text>
+    <text x="840" y="620" font-size="150" fill="#f59e0b" font-family="serif">♝</text>
+  </svg>
+
+  <button id="music-btn" type="button">🎵 音樂：關</button>
+
+  <div id="lobby-screen" class="screen">
+    <div class="lobby-card">
+      <h1>♟️ Chess Battle Royale</h1>
+      <div class="top-bar">
+        <input id="name-input" placeholder="輸入你的暱稱" maxlength="16" />
+        <button id="host-btn" type="button">主持房間</button>
+        <button id="join-btn" type="button">加入房間</button>
+      </div>
+      <div class="room-list" id="room-list"><div class="empty">目前沒有房間</div></div>
+      <div class="error" id="lobby-error"></div>
+    </div>
+  </div>
+
+  <div id="host-modal" class="modal">
+    <div class="modal-box">
+      <h3>主持房間</h3>
+      <input id="room-name-input" placeholder="輸入房間名稱" maxlength="24" />
+      <input id="room-pwd-input" type="password" placeholder="輸入房間密碼（可留空）" maxlength="24" />
+      <div class="modal-actions">
+        <button id="cancel-host" class="btn-cancel" type="button">取消</button>
+        <button id="confirm-host" class="btn-confirm" type="button">建立並進入</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="pwd-modal" class="modal">
+    <div class="modal-box">
+      <h3>輸入房間密碼</h3>
+      <input id="join-pwd-input" type="password" placeholder="請輸入密碼" maxlength="24" />
+      <div class="modal-actions">
+        <button id="cancel-pwd" class="btn-cancel" type="button">取消</button>
+        <button id="confirm-pwd" class="btn-confirm" type="button">確定加入</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="room-screen" class="screen">
+    <div class="room-shell">
+      <div class="room-head">
+        <div>
+          <h1 id="room-title" style="margin:0;">房間</h1>
+          <div class="muted" id="room-stats">人數：0/100｜參賽區：0/60</div>
+        </div>
+        <div class="zone-switch-group">
+          <button id="btn-zone-waiting" class="mini zone-btn" type="button">切到等待區</button>
+          <button id="btn-zone-contestant" class="mini zone-btn" type="button">切到參賽區</button>
+          <button id="btn-zone-gm" class="mini zone-btn" type="button">切到 GM 區</button>
+        </div>
+      </div>
+      <div class="zones">
+        <div class="zone" data-zone="waiting"><div class="zone-title" id="title-waiting">等待區 (0)</div><div id="list-waiting"></div></div>
+        <div class="zone" data-zone="contestant"><div class="zone-title" id="title-contestant">參賽區 (0/60)</div><div id="list-contestant"></div></div>
+        <div class="zone" data-zone="gm"><div class="zone-title">GM 區（僅主持人可進入）</div><div id="list-gm"></div></div>
+      </div>
+      <div class="room-actions">
+        <div class="host-group" id="host-actions">
+          <button id="toggle-ai-btn" class="ai-switch active" type="button"><span class="ai-dot"></span><span id="ai-btn-text">補齊 AI：啟用</span></button>
+          <button id="start-btn" type="button">開始遊戲</button>
+        </div>
+        <button id="leave-btn" type="button">離開房間</button>
+      </div>
+      <div class="error" id="room-error"></div>
+    </div>
+  </div>
+
+  <canvas id="game"></canvas>
+  <div id="countdown-overlay">
+    <div id="roulette-wrap">
+      <div id="roulette-pointer"></div>
+      <div id="roulette-wheel">
+        <span class="wheel-tag sun">☀️ 晴天</span>
+        <span class="wheel-tag rain">🌧️ 雨天</span>
+      </div>
+      <div id="roulette-hub">🎲</div>
+    </div>
+    <div id="countdown-num">3</div>
+    <div id="countdown-sub">抽取本場隨機事件中...</div>
+  </div>
+
+  <div id="hud">
+    <div class="stat">存活：<b id="alive-count">0</b></div>
+    <div class="stat">擊殺：<b id="kills">0</b></div>
+    <div class="stat">目前狀態：<b id="player-status">玩家</b></div>
+  </div>
+
+  <div id="top-xp-bar">
+    <div id="xp-label">經驗 (0 / 100 XP)</div>
+    <div class="bar-wrap"><div id="xp-bar"></div></div>
+  </div>
+
+  <div id="promo-banner">
+    <div style="font-size:13px;font-weight:700;color:#ffd166;">✨ 升變可選（溢位經驗 100% 保留）：</div>
+    <div style="display:flex;gap:8px;">
+      <button onclick="promote('knight')">♞ 騎士</button>
+      <button onclick="promote('bishop')">♝ 主教</button>
+      <button onclick="promote('rook')">♜ 城堡</button>
+    </div>
+  </div>
+
+  <div id="spectate-bar">
+    <button class="secondary" onclick="cycleSpectate(-1)">◀ 上一位</button>
+    <div id="spec-target" style="font-size:13px;">👁️ 觀戰中</div>
+    <button class="secondary" onclick="cycleSpectate(1)">下一位 ▶</button>
+  </div>
+
+  <div id="game-top-actions">
+    <button id="game-back-btn" class="mini" type="button" style="display:none;">🏠 回到房間</button>
+    <button id="game-leave-btn" class="mini" type="button">離開</button>
+  </div>
+
+  <div id="killfeed"></div>
+  <div id="minimap-wrap"><canvas id="minimap" width="176" height="176"></canvas></div>
+
+  <div id="gameover-modal">
+    <div class="card">
+      <h2 id="end-title" style="color:#ffd166;margin-bottom:10px;">對局結束</h2>
+      <p id="end-desc" style="color:#cbd5e1;margin-bottom:18px;white-space:pre-line;"></p>
+      <div style="display:flex;gap:10px;justify-content:center;">
+        <button id="btn-spectate" class="secondary" onclick="enterSpectateMode()">👁️ 觀戰</button>
+        <button id="btn-modal-back-room" type="button" style="display:none;">🏠 回到房間</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const miniCanvas = document.getElementById('minimap');
+    const miniCtx = miniCanvas.getContext('2d');
+    const BOARD_SIZE = 128, TILE_SIZE = 46;
+    const STEP_XP = 30, MAX_MASTERY_XP = 150;
+    const PIECE_INFO = {
+      pawn: { name: '士兵', symbol: '♟' },
+      knight: { name: '騎士', symbol: '♞' },
+      bishop: { name: '主教', symbol: '♝' },
+      rook: { name: '城堡', symbol: '♜' },
+      queen: { name: '皇后', symbol: '♛' }
+    };
+
+    let myId = null, hostId = null, myRole = 'pending', myZone = 'waiting', fillAiEnabled = true;
+    let rooms = [], selectedRoomId = null, pendingJoinRoom = null;
+    let obstacles = new Set(), lightSources = [], entities = [], gems = [], airdrops = [];
+    let tickState = null, viewScale = 0.85, isSpectating = false, spectatorId = null;
+    let hoverTile = null;
+    let localLastMoveMs = 0;
+    const trails = new Map();
+
+    let matchStartClientMs = 0;
+    let targetRouletteAngle = 1800;
+    let matchRainFlag = false;
+    const rainDrops = Array.from({ length: 95 }, () => ({
+      x: Math.random(), y: Math.random(), length: 10 + Math.random() * 18,
+      speed: 5 + Math.random() * 8, drift: -1.2 - Math.random() * 1.8
+    }));
+
+    function updatePlayerStatus() {
+      document.getElementById('game-back-btn').style.display = (myId === hostId && myZone === 'gm') ? 'inline-block' : 'none';
+      const label = document.getElementById('player-status');
+      if (!label) return;
+      if (myZone === 'gm') label.textContent = 'GM';
+      else if (myRole === 'player' && !isSpectating) label.textContent = '玩家';
+      else label.textContent = '觀戰者';
+    }
+
+    let audioCtx = null, bgmTimer = null, musicOn = false, noteIdx = 0;
+    const NOTES = [261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 392.00];
+    function toggleMusic() {
+      musicOn = !musicOn;
+      const btn = document.getElementById('music-btn');
+      btn.textContent = musicOn ? '🎵 音樂：開' : '🎵 音樂：關';
+      btn.classList.toggle('on', musicOn);
+      if (musicOn) {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        clearInterval(bgmTimer);
+        bgmTimer = setInterval(() => {
+          const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+          osc.type = 'triangle'; osc.frequency.value = NOTES[noteIdx++ % NOTES.length];
+          gain.gain.setValueAtTime(0.035, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.36);
+          osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + 0.38);
+        }, 420);
+      } else { clearInterval(bgmTimer); bgmTimer = null; }
+    }
+
+    function closeModals() {
+      document.getElementById('host-modal').style.display = 'none';
+      document.getElementById('pwd-modal').style.display = 'none';
+    }
+
+    function isSpectatorOrGM() {
+      return isSpectating || myRole !== 'player' || myZone === 'gm';
+    }
+
+    function showScreen(name) {
+      closeModals();
+      const inGame = name === 'game';
+      document.getElementById('bg-art').style.display = inGame ? 'none' : 'block';
+      document.getElementById('bg-svg').style.display = inGame ? 'none' : 'block';
+      document.getElementById('lobby-screen').style.display = name === 'lobby' ? 'flex' : 'none';
+      document.getElementById('room-screen').style.display = name === 'room' ? 'flex' : 'none';
+      canvas.style.display = inGame ? 'block' : 'none';
+      document.getElementById('hud').style.display = inGame ? 'block' : 'none';
+      document.getElementById('top-xp-bar').style.display = inGame ? 'block' : 'none';
+      document.getElementById('game-top-actions').style.display = inGame ? 'flex' : 'none';
+      document.getElementById('countdown-overlay').style.display = inGame ? 'flex' : 'none';
+      document.getElementById('minimap-wrap').style.display = inGame ? 'block' : 'none';
+      if (!inGame) {
+        document.getElementById('gameover-modal').style.display = 'none';
+        document.getElementById('promo-banner').style.display = 'none';
+        document.getElementById('spectate-bar').style.display = 'none';
+        trails.clear();
+        hoverTile = null;
+        localLastMoveMs = 0;
+      } else {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+    }
+    window.addEventListener('resize', () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; });
+    canvas.addEventListener('wheel', e => { e.preventDefault(); viewScale = Math.max(0.55, Math.min(1.35, viewScale + (e.deltaY > 0 ? -0.08 : 0.08))); }, { passive: false });
+
+    canvas.addEventListener('mousemove', e => {
+      const cam = getCameraOffset();
+      hoverTile = {
+        x: Math.floor((e.clientX / viewScale + cam.x) / TILE_SIZE),
+        y: Math.floor((e.clientY / viewScale + cam.y) / TILE_SIZE)
+      };
+    });
+    canvas.addEventListener('mouseleave', () => { hoverTile = null; });
+
+    function addFeed(text, isAirdrop = false) {
+      const box = document.getElementById('killfeed');
+      const div = document.createElement('div');
+      div.className = `feed-item${isAirdrop ? ' feed-airdrop' : ''}`;
+      div.textContent = text;
+      box.prepend(div);
+      if (box.children.length > 5) box.lastChild.remove();
+      setTimeout(() => div.remove(), 4500);
+    }
+
+    function renderRooms() {
+      const box = document.getElementById('room-list');
+      if (!rooms.length) { box.innerHTML = '<div class="empty">目前沒有房間</div>'; return; }
+      box.innerHTML = rooms.map(r => `
+        <div class="room-row ${r.id === selectedRoomId ? 'selected' : ''}" data-id="${r.id}">
+          <div><strong>${r.name}</strong> <span class="muted">👑 ${r.hostName}</span><div class="muted">${r.hasPassword ? '🔒 密碼' : '🔓 公開'} · ${r.phase === 'playing' ? '對局中' : '房間中'}</div></div>
+          <div class="muted">房內 ${r.total}/${r.maxPlayers}｜參賽 ${r.contestants}/${r.maxContestants}</div>
+        </div>
+      `).join('');
+      box.querySelectorAll('.room-row').forEach(el => el.onclick = () => { selectedRoomId = el.dataset.id; renderRooms(); });
+    }
+
+    function renderRoom(state) {
+      hostId = state.hostId;
+      fillAiEnabled = Boolean(state.fillAiEnabled);
+      const isHostMe = myId && myId === hostId;
+      const waiting = state.players.filter(p => p.zone === 'waiting');
+      const contestants = state.players.filter(p => p.zone === 'contestant');
+      const gm = state.players.filter(p => p.zone === 'gm');
+      const bots = (state.contestantRoster || []).filter(x => x.isBot);
+      const totalC = contestants.length + bots.length;
+
+      const mePlayer = state.players.find(p => p.id === myId);
+      myZone = mePlayer ? mePlayer.zone : 'waiting';
+      updatePlayerStatus();
+      document.getElementById('btn-zone-waiting').classList.toggle('active', myZone === 'waiting');
+      document.getElementById('btn-zone-contestant').classList.toggle('active', myZone === 'contestant');
+      document.getElementById('btn-zone-gm').classList.toggle('active', myZone === 'gm');
+
+      document.getElementById('room-title').textContent = state.roomName;
+      document.getElementById('room-stats').textContent = `人數：${state.players.length}/${state.maxPlayers}｜參賽區：${totalC}/${state.maxContestants}`;
+      document.getElementById('title-waiting').textContent = `等待區 (${waiting.length})`;
+      document.getElementById('title-contestant').textContent = `參賽區 (${totalC}/${state.maxContestants})`;
+      document.getElementById('host-actions').classList.toggle('show', isHostMe);
+      document.getElementById('btn-zone-gm').style.display = isHostMe ? 'inline-block' : 'none';
+
+      const aiBtn = document.getElementById('toggle-ai-btn');
+      aiBtn.classList.toggle('active', fillAiEnabled);
+      document.getElementById('ai-btn-text').textContent = `補齊 AI：${fillAiEnabled ? '啟用' : '不啟用'}`;
+
+      const card = p => `<div class="player-card"><span>${p.isHost ? '👑 ' : ''}${p.name}${p.id === myId ? ' (你)' : ''}</span>${isHostMe && p.id !== myId ? `<div style="display:flex;gap:4px;"><button class="mini" onclick="socket.emit('host_move_zone',{targetId:'${p.id}',zone:'contestant'})">參賽</button><button class="mini" onclick="socket.emit('host_move_zone',{targetId:'${p.id}',zone:'waiting'})">等待</button><button class="mini" style="background:#991b1b;" onclick="socket.emit('kick_player','${p.id}')">踢</button></div>` : ''}</div>`;
+      document.getElementById('list-waiting').innerHTML = waiting.map(card).join('');
+      document.getElementById('list-contestant').innerHTML = contestants.map(card).join('') + bots.map(b => `<div class="player-card ai"><span>🤖 ${b.name}</span><span class="muted">AI</span></div>`).join('');
+      document.getElementById('list-gm').innerHTML = gm.map(card).join('') || '<div class="muted">目前無人駐留</div>';
+    }
+
+    document.getElementById('music-btn').onclick = toggleMusic;
+    document.getElementById('host-btn').onclick = () => { document.getElementById('host-modal').style.display = 'flex'; };
+    document.getElementById('cancel-host').onclick = closeModals;
+    document.getElementById('confirm-host').onclick = () => {
+      socket.emit('create_room', { name: document.getElementById('name-input').value, roomName: document.getElementById('room-name-input').value, password: document.getElementById('room-pwd-input').value });
+      closeModals();
+    };
+    document.getElementById('join-btn').onclick = () => {
+      const r = rooms.find(x => x.id === selectedRoomId) || rooms[0];
+      if (!r) return;
+      if (r.hasPassword) { pendingJoinRoom = r; document.getElementById('pwd-modal').style.display = 'flex'; }
+      else socket.emit('join_room', { roomId: r.id, name: document.getElementById('name-input').value, password: '' });
+    };
+    document.getElementById('cancel-pwd').onclick = closeModals;
+    document.getElementById('confirm-pwd').onclick = () => {
+      if (!pendingJoinRoom) return;
+      socket.emit('join_room', { roomId: pendingJoinRoom.id, name: document.getElementById('name-input').value, password: document.getElementById('join-pwd-input').value });
+      pendingJoinRoom = null; closeModals();
+    };
+    document.getElementById('btn-zone-waiting').onclick = () => socket.emit('switch_zone', 'waiting');
+    document.getElementById('btn-zone-contestant').onclick = () => socket.emit('switch_zone', 'contestant');
+    document.getElementById('btn-zone-gm').onclick = () => socket.emit('switch_zone', 'gm');
+    document.getElementById('toggle-ai-btn').onclick = () => socket.emit('set_fill_ai', !fillAiEnabled);
+    document.getElementById('start-btn').onclick = () => socket.emit('start_match');
+    document.getElementById('leave-btn').onclick = () => socket.emit('leave_room');
+    document.getElementById('game-back-btn').onclick = () => socket.emit('back_to_room');
+    document.getElementById('btn-modal-back-room').onclick = () => socket.emit('back_to_room');
+    document.getElementById('game-leave-btn').onclick = () => socket.emit('leave_room');
+
+    function promote(choice) { socket.emit('promote', choice); document.getElementById('promo-banner').style.display = 'none'; }
+    function enterSpectateMode() {
+      document.getElementById('gameover-modal').style.display = 'none';
+      const alive = entities.filter(e => e.alive);
+      if (!alive.length) return;
+      isSpectating = true; spectatorId = alive[0].id;
+      updatePlayerStatus();
+      document.getElementById('spectate-bar').style.display = 'flex';
+      document.getElementById('minimap-wrap').style.display = 'block';
+    }
+    function cycleSpectate(dir) {
+      const alive = entities.filter(e => e.alive);
+      if (!alive.length) return;
+      const idx = alive.findIndex(e => e.id === spectatorId);
+      spectatorId = alive[(idx + dir + alive.length) % alive.length].id;
+    }
+
+    function getCooldownMs(ent) {
+      if (!ent) return 1000;
+      if (ent.type === 'pawn') return 1000;
+      if (ent.type === 'queen') return 1500;
+      if (ent.type === 'knight') {
+        const steps = Math.floor((ent.masteryXp || 0) / STEP_XP);
+        return Math.max(500, 1500 - steps * 200);
+      }
+      return 2000;
+    }
+    function isCdReady(ent, nowMs = Date.now()) {
+      if (!ent) return false;
+      const last = ent.id === myId ? Math.max(localLastMoveMs, 0) : (ent.lastMove || 0);
+      return (nowMs - last) >= getCooldownMs(ent);
+    }
+
+    function getClientPieceRanges(ent) {
+      if (ent.type === 'pawn') return { straight: 1, diag: 1 };
+      if (ent.type === 'knight') return { straight: 0, diag: 0 };
+      if (ent.type === 'queen') return { straight: 7, diag: 7 };
+      const bonus = Math.floor((ent.masteryXp || 0) / STEP_XP);
+      if (ent.type === 'bishop') return { straight: 0, diag: Math.min(7, 2 + bonus) };
+      if (ent.type === 'rook') return { straight: Math.min(7, 2 + bonus), diag: 0 };
+      return { straight: 1, diag: 1 };
+    }
+
+    // 依棋子當下最高移動距離決定雨天視野半徑（r=2 為 5x5，r=3 為 7x7，皇后 r=7 為 15x15）
+    function getVisionRadiusTiles(ent) {
+      if (!ent) return 2;
+      if (ent.type === 'pawn') return 2;
+      if (ent.type === 'knight') return 2 + Math.floor((ent.masteryXp || 0) / STEP_XP);
+      if (ent.type === 'queen') return 7;
+      const bonus = Math.floor((ent.masteryXp || 0) / STEP_XP);
+      return Math.min(7, 2 + bonus);
+    }
+
+    const LIGHTNING_REVEAL_SEC = 1.2; // 打雷全亮秒數（伺服器閃電事件最長 1.45 秒）
+
+    function isTileLitByLightSource(x, y) {
+      for (const ls of lightSources) {
+        const half = Math.floor(ls.size / 2);
+        if (Math.abs(x - ls.x) <= half && Math.abs(y - ls.y) <= half) return true;
+      }
+      return false;
+    }
+
+    function isInsideClientZone(x, y, size) {
+      if (size <= 0 || x < 0 || y < 0 || x >= BOARD_SIZE || y >= BOARD_SIZE) return false;
+      const half = size / 2;
+      const c = BOARD_SIZE / 2;
+      return x >= c - half && x < c + half && y >= c - half && y < c + half;
+    }
+
+    function getClientValidMoves(ent) {
+      const moves = [];
+      const zSize = tickState?.activeZoneSize ?? BOARD_SIZE;
+      const ranges = getClientPieceRanges(ent);
+      const seen = new Set();
+
+      const tryAdd = (nx, ny) => {
+        const k = `${nx},${ny}`;
+        if (obstacles.has(k)) return false;
+        if (nx < 0 || ny < 0 || nx >= BOARD_SIZE || ny >= BOARD_SIZE) {
+          if (!seen.has(k)) { seen.add(k); moves.push({ x: nx, y: ny, isEnemy: false, isHazard: true }); }
+          return false;
+        }
+        const target = entities.find(e => e.alive && e.x === nx && e.y === ny);
+        if (!seen.has(k)) {
+          seen.add(k);
+          moves.push({ x: nx, y: ny, isEnemy: !!target, isHazard: !isInsideClientZone(nx, ny, zSize) });
+        }
+        return !target;
+      };
+
+      if (ent.type === 'pawn') {
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (dx || dy) tryAdd(ent.x + dx, ent.y + dy);
+      } else if (ent.type === 'knight') {
+        [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]].forEach(([dx, dy]) => tryAdd(ent.x + dx, ent.y + dy));
+      } else {
+        if (ent.type === 'queen') {
+          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (dx || dy) tryAdd(ent.x + dx, ent.y + dy);
+        }
+        if (ranges.straight > 0) [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx, dy]) => {
+          for (let s = 1; s <= ranges.straight; s++) if (!tryAdd(ent.x + dx * s, ent.y + dy * s)) break;
+        });
+        if (ranges.diag > 0) [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(([dx, dy]) => {
+          for (let s = 1; s <= ranges.diag; s++) if (!tryAdd(ent.x + dx * s, ent.y + dy * s)) break;
+        });
+      }
+      return moves;
+    }
+
+    function drawMoveHighlights(me, nowMs) {
+      if (!me || !me.alive || isSpectating) return;
+      if (myRole !== 'player' && myId !== me.id) return;
+      if (tickState?.introPhase && tickState.introPhase !== 'playing') return;
+
+      const ready = isCdReady(me, nowMs);
+      const pulse = 0.65 + 0.35 * Math.sin(nowMs / 150);
+      const moves = getClientValidMoves(me);
+
+      ctx.save();
+      for (const m of moves) {
+        if (m.x < 0 || m.y < 0 || m.x >= BOARD_SIZE || m.y >= BOARD_SIZE) continue;
+        const px = m.x * TILE_SIZE, py = m.y * TILE_SIZE;
+        const isHover = hoverTile && hoverTile.x === m.x && hoverTile.y === m.y;
+
+        if (!ready) {
+          ctx.fillStyle = m.isEnemy
+            ? 'rgba(244, 63, 94, 0.16)'
+            : (m.isHazard ? 'rgba(245, 158, 11, 0.12)' : 'rgba(56, 189, 248, 0.14)');
+          ctx.fillRect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+        } else {
+          if (m.isEnemy) {
+            ctx.fillStyle = `rgba(244, 63, 94, ${isHover ? 0.50 : 0.30 * pulse})`;
+            ctx.strokeStyle = `rgba(251, 113, 133, ${isHover ? 1 : 0.95})`;
+          } else if (m.isHazard) {
+            ctx.fillStyle = `rgba(245, 158, 11, ${isHover ? 0.38 : 0.22})`;
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
+          } else {
+            ctx.fillStyle = `rgba(52, 211, 153, ${isHover ? 0.45 : 0.25 * pulse})`;
+            ctx.strokeStyle = `rgba(110, 231, 183, ${isHover ? 1 : 0.95})`;
+          }
+          ctx.fillRect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+          ctx.lineWidth = isHover ? 3.5 : 2;
+          ctx.strokeRect(px + 3, py + 3, TILE_SIZE - 6, TILE_SIZE - 6);
+        }
+      }
+      ctx.restore();
+    }
+
+    function updateXpBar(ent) {
+      const label = document.getElementById('xp-label');
+      const bar = document.getElementById('xp-bar');
+      if (!ent) return;
+      if (ent.tier === 1) {
+        const cur = Math.min(100, Math.floor(ent.xp || 0));
+        label.textContent = `經驗 (${cur} / 100 XP)`;
+        bar.style.width = `${cur}%`;
+        return;
+      }
+      if (ent.type === 'queen') {
+        label.textContent = '皇后 MAX';
+        bar.style.width = '100%';
+        return;
+      }
+      const cur = Math.min(MAX_MASTERY_XP, Math.floor(ent.masteryXp || 0));
+      if (cur >= MAX_MASTERY_XP) {
+        label.textContent = 'MAX';
+        bar.style.width = '100%';
+        return;
+      }
+      const stepXp = cur % STEP_XP;
+      const lv = Math.floor(cur / STEP_XP) + 1;
+      label.textContent = `Lv.${lv} 經驗 (${stepXp} / ${STEP_XP})`;
+      bar.style.width = `${(stepXp / STEP_XP) * 100}%`;
+    }
+
+    function getFocusEntity() {
+      const me = entities.find(e => e.id === myId && e.alive);
+      if (myRole === 'player' && me && !isSpectating) return me;
+      const alive = entities.filter(e => e.alive);
+      return alive.find(e => e.id === spectatorId) || alive[0] || me || { x: 64, y: 64, type: 'pawn', alive: false };
+    }
+    function getCameraOffset() {
+      const f = getFocusEntity();
+      return { x: f.x * TILE_SIZE + TILE_SIZE / 2 - (canvas.width / viewScale) / 2, y: f.y * TILE_SIZE + TILE_SIZE / 2 - (canvas.height / viewScale) / 2 };
+    }
+
+    canvas.addEventListener('click', e => {
+      const me = entities.find(x => x.id === myId && x.alive);
+      if (!me || isSpectating || (tickState?.introPhase && tickState.introPhase !== 'playing')) return;
+      const cam = getCameraOffset();
+      const gx = Math.floor((e.clientX / viewScale + cam.x) / TILE_SIZE);
+      const gy = Math.floor((e.clientY / viewScale + cam.y) / TILE_SIZE);
+      const nowMs = Date.now();
+      const valid = getClientValidMoves(me);
+      if (isCdReady(me, nowMs) && valid.some(m => m.x === gx && m.y === gy)) {
+        localLastMoveMs = nowMs;
+      }
+      socket.emit('move_intent', { x: gx, y: gy });
+    });
+
+    socket.on('rooms_list', list => { rooms = list || []; if (!rooms.some(r => r.id === selectedRoomId)) selectedRoomId = rooms[0]?.id || null; renderRooms(); });
+    socket.on('joined_room', d => { myId = d.id; hostId = d.hostId; showScreen(d.phase === 'playing' ? 'game' : 'room'); });
+    socket.on('room_state', renderRoom);
+    socket.on('feed_event', ev => addFeed(ev.text, ev.isAirdrop));
+    socket.on('promo_available', () => { if (myRole === 'player') document.getElementById('promo-banner').style.display = 'flex'; });
+    socket.on('match_started', d => {
+      myRole = d.role || 'spectator';
+      obstacles = new Set(d.obstacles || []);
+      lightSources = d.lightSources || [];
+      matchRainFlag = Boolean(d.isOvercastRain);
+      targetRouletteAngle = Number(d.rouletteTargetAngle) || (5 * 360 + (matchRainFlag ? 90 : 270));
+      matchStartClientMs = performance.now();
+      localLastMoveMs = 0;
+      isSpectating = myRole !== 'player';
+      updatePlayerStatus();
+      trails.clear();
+      document.getElementById('btn-spectate').style.display = 'inline-block';
+      document.getElementById('spectate-bar').style.display = isSpectating ? 'flex' : 'none';
+      document.getElementById('roulette-wheel').style.transform = 'rotate(0deg)';
+      document.getElementById('roulette-hub').textContent = '🎲';
+      showScreen('game');
+    });
+    socket.on('player_eliminated', d => {
+      myRole = 'spectator';
+      isSpectating = true;
+      updatePlayerStatus();
+      document.getElementById('promo-banner').style.display = 'none';
+      document.getElementById('btn-modal-back-room').style.display = 'none';
+      document.getElementById('end-title').textContent = '💀 你已被淘汰！';
+      document.getElementById('end-desc').textContent = `排名：#${d.rank}｜擊殺：${d.kills}\n${d.reason}`;
+      document.getElementById('gameover-modal').style.display = 'flex';
+    });
+    socket.on('match_winner', d => {
+      document.getElementById('end-title').textContent = `🏆 冠軍：${d.winner.name}`;
+      document.getElementById('end-desc').textContent = `擊殺數：${d.winner.kills}`;
+      document.getElementById('btn-spectate').style.display = 'none';
+      document.getElementById('btn-modal-back-room').style.display = 'inline-block';
+      document.getElementById('gameover-modal').style.display = 'flex';
+    });
+    socket.on('returned_to_room', () => showScreen('room'));
+    socket.on('left_room', () => showScreen('lobby'));
+    socket.on('kicked_from_room', msg => { showScreen('lobby'); document.getElementById('lobby-error').textContent = msg; });
+    socket.on('room_error', msg => { document.getElementById('lobby-error').textContent = msg; document.getElementById('room-error').textContent = msg; });
+
+    function updateTrails(list, nowMs) {
+      for (const e of list) {
+        if (!e.alive) continue;
+        let pts = trails.get(e.id);
+        if (!pts) { pts = [{ x: e.x, y: e.y, t: nowMs }]; trails.set(e.id, pts); }
+        const last = pts[pts.length - 1];
+        if (last.x !== e.x || last.y !== e.y) {
+          pts.push({ x: e.x, y: e.y, t: nowMs });
+          if (pts.length > 7) pts.shift();
+        }
+      }
+      for (const [id, pts] of trails.entries()) {
+        const filtered = pts.filter(p => nowMs - p.t < 4500);
+        if (!filtered.length) trails.delete(id);
+        else trails.set(id, filtered);
+      }
+    }
+
+    socket.on('state_tick', t => {
+      const nowMs = Date.now();
+      tickState = t;
+      entities = t.entities || [];
+      gems = t.gems || [];
+      airdrops = t.airdrops || [];
+      if (typeof t.rouletteTargetAngle === 'number') targetRouletteAngle = t.rouletteTargetAngle;
+      if (typeof t.isOvercastRain === 'boolean') matchRainFlag = t.isOvercastRain;
+
+      const meEnt = entities.find(e => e.id === myId && e.alive);
+      if (meEnt) myRole = 'player';
+      updatePlayerStatus();
+
+      updateTrails(entities, nowMs);
+
+      const focus = getFocusEntity();
+      const me = meEnt || focus;
+      document.getElementById('alive-count').textContent = entities.filter(e => e.alive).length;
+      document.getElementById('kills').textContent = me ? me.kills : 0;
+      document.getElementById('minimap-wrap').style.display = canvas.style.display === 'block' ? 'block' : 'none';
+      updateXpBar(me);
+      if (isSpectating && focus) {
+        document.getElementById('spec-target').textContent = `👁️ 觀戰：${focus.name} [${PIECE_INFO[focus.type]?.symbol || '♟'}]`;
+      }
+    });
+
+    function updateRouletteFrame() {
+      const overlay = document.getElementById('countdown-overlay');
+      if (overlay.style.display === 'none') return;
+
+      const wheel = document.getElementById('roulette-wheel');
+      const hub = document.getElementById('roulette-hub');
+      const wrap = document.getElementById('roulette-wrap');
+      const numEl = document.getElementById('countdown-num');
+      const subEl = document.getElementById('countdown-sub');
+
+      const elapsedSec = matchStartClientMs ? (performance.now() - matchStartClientMs) / 1000 : (tickState?.rouletteElapsed || 0);
+      const rouletteDur = 2.6;
+      const countdownDur = 3.0;
+
+      if (elapsedSec < rouletteDur) {
+        wrap.style.display = 'flex';
+        numEl.style.display = 'none';
+        const p = Math.min(1, elapsedSec / rouletteDur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        wheel.style.transform = `rotate(${targetRouletteAngle * eased}deg)`;
+        subEl.textContent = '抽取本場隨機事件中...';
+      } else if (elapsedSec < rouletteDur + countdownDur) {
+        wrap.style.display = 'none';
+        numEl.style.display = 'block';
+        hub.textContent = matchRainFlag ? '🌧️' : '☀️';
+        const rem = Math.max(1, Math.ceil(rouletteDur + countdownDur - elapsedSec));
+        numEl.textContent = String(rem);
+        subEl.textContent = matchRainFlag ? '🌧️ 陰天下雨（路燈・視野・閃電）' : '☀️ 晴天模式';
+      } else {
+        overlay.style.display = 'none';
+      }
+    }
+
+    function drawMinimap(alive, focus, isVisible, dark, visionR) {
+      const s = miniCanvas.width / BOARD_SIZE;
+      const z = tickState?.activeZoneSize || BOARD_SIZE;
+      const c = BOARD_SIZE / 2, h = z / 2;
+      miniCtx.fillStyle = '#120b0e'; miniCtx.fillRect(0, 0, miniCanvas.width, miniCanvas.height);
+      miniCtx.fillStyle = dark ? '#05070a' : '#232833'; miniCtx.fillRect((c - h) * s, (c - h) * s, z * s, z * s);
+      if (dark) {
+        // 雨天：只亮出自己的視野與路燈範圍
+        miniCtx.fillStyle = '#323947';
+        const lit = (x, y, r) => miniCtx.fillRect((x - r) * s, (y - r) * s, (r * 2 + 1) * s, (r * 2 + 1) * s);
+        lit(focus.x, focus.y, visionR);
+        lightSources.forEach(ls => lit(ls.x, ls.y, Math.floor(ls.size / 2)));
+      }
+      miniCtx.strokeStyle = '#94a3b8'; miniCtx.strokeRect((c - h) * s, (c - h) * s, z * s, z * s);
+      airdrops.filter(a => isVisible(a.x, a.y)).forEach(a => { miniCtx.fillStyle = '#fbbf24'; miniCtx.beginPath(); miniCtx.arc(a.x * s, a.y * s, 3, 0, Math.PI * 2); miniCtx.fill(); });
+      alive.filter(e => e.id === focus.id || isVisible(e.x, e.y)).forEach(e => {
+        const d = e.id === focus.id ? 5 : 2.2; // 自己（或觀戰目標）畫大一點
+        miniCtx.fillStyle = e.id === focus.id ? '#ffd166' : (e.isBot ? '#94a3b8' : '#34d399');
+        miniCtx.fillRect(e.x * s - d / 2, e.y * s - d / 2, d, d);
+      });
+    }
+
+    function render() {
+      updateRouletteFrame();
+      const nowMs = Date.now();
+      ctx.fillStyle = '#07090c'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const zSize = tickState?.activeZoneSize ?? BOARD_SIZE;
+      const cam = getCameraOffset();
+      const vw = canvas.width / viewScale, vh = canvas.height / viewScale;
+      const alive = entities.filter(e => e.alive);
+      const focus = getFocusEntity();
+      const me = entities.find(e => e.id === myId && e.alive);
+      const fullBright = isSpectatorOrGM();
+      const rainDarkness = matchRainFlag && tickState?.introPhase !== 'roulette' && !fullBright;
+      const visionR = me ? getVisionRadiusTiles(me) : 2;
+
+      // 打雷時所有人短暫看見全地圖與全部棋子
+      const lt = tickState?.lightningElapsed ?? -1;
+      const lightningReveal = lt >= 0 && lt < LIGHTNING_REVEAL_SEC;
+
+      const isVisible = (x, y) => {
+        if (!rainDarkness || lightningReveal) return true;
+        if (Math.abs(x - focus.x) <= visionR && Math.abs(y - focus.y) <= visionR) return true;
+        return isTileLitByLightSource(x, y);
+      };
+
+      ctx.save(); ctx.scale(viewScale, viewScale); ctx.translate(-cam.x, -cam.y);
+
+      const sx = Math.max(0, Math.floor(cam.x / TILE_SIZE) - 1), ex = Math.min(BOARD_SIZE - 1, Math.ceil((cam.x + vw) / TILE_SIZE) + 1);
+      const sy = Math.max(0, Math.floor(cam.y / TILE_SIZE) - 1), ey = Math.min(BOARD_SIZE - 1, Math.ceil((cam.y + vh) / TILE_SIZE) + 1);
+
+      for (let x = sx; x <= ex; x++) for (let y = sy; y <= ey; y++) {
+        if (!isVisible(x, y)) {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+          continue;
+        }
+        const safe = (zSize > 0 && x >= BOARD_SIZE / 2 - zSize / 2 && x < BOARD_SIZE / 2 + zSize / 2 && y >= BOARD_SIZE / 2 - zSize / 2 && y < BOARD_SIZE / 2 + zSize / 2);
+        ctx.fillStyle = !safe ? '#160d11' : ((x + y) % 2 ? '#232833' : '#323947');
+        ctx.fillRect(x * TILE_SIZE, y * TILE_SIZE, TILE_SIZE - 1, TILE_SIZE - 1);
+        if (obstacles.has(`${x},${y}`)) {
+          ctx.fillStyle = '#64748b'; ctx.fillRect(x * TILE_SIZE + 3, y * TILE_SIZE + 3, TILE_SIZE - 7, TILE_SIZE - 7);
+        }
+      }
+
+      if (matchRainFlag) {
+        lightSources.forEach(ls => {
+          if (ls.x < sx || ls.x > ex || ls.y < sy || ls.y > ey) return;
+          const cx = ls.x * TILE_SIZE + TILE_SIZE / 2, cy = ls.y * TILE_SIZE + TILE_SIZE / 2;
+          const g = ctx.createRadialGradient(cx, cy, 6, cx, cy, ls.size * TILE_SIZE * 0.65);
+          g.addColorStop(0, 'rgba(254,240,138,.45)'); g.addColorStop(1, 'rgba(251,191,36,0)');
+          ctx.fillStyle = g; ctx.fillRect((ls.x - 3) * TILE_SIZE, (ls.y - 3) * TILE_SIZE, 7 * TILE_SIZE, 7 * TILE_SIZE);
+        });
+      }
+
+      gems.forEach(g => {
+        if (g.x < sx || g.x > ex || g.y < sy || g.y > ey || !isVisible(g.x, g.y)) return;
+        ctx.fillStyle = g.isBig ? '#fbbf24' : '#38bdf8';
+        ctx.beginPath(); ctx.arc(g.x * TILE_SIZE + TILE_SIZE / 2, g.y * TILE_SIZE + TILE_SIZE / 2, g.isBig ? 10 : 5.5, 0, Math.PI * 2); ctx.fill();
+      });
+
+      airdrops.forEach(a => {
+        if (!isVisible(a.x, a.y)) return;
+        const cx = a.x * TILE_SIZE + TILE_SIZE / 2, cy = a.y * TILE_SIZE + TILE_SIZE / 2;
+        ctx.fillStyle = '#f59e0b'; ctx.fillRect(cx - 14, cy - 14, 28, 28);
+        ctx.fillStyle = '#111827'; ctx.font = 'bold 18px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('♛', cx, cy + 1);
+      });
+
+      drawMoveHighlights(me, nowMs);
+
+      for (const e of alive) {
+        if (!isVisible(e.x, e.y)) continue;
+        const pts = trails.get(e.id);
+        if (!pts || pts.length < 2) continue;
+        const ready = isCdReady(e, nowMs);
+        const isMe = e.id === myId;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1], b = pts[i];
+          const age = Math.max(0, 1 - (nowMs - b.t) / 4500);
+          const alpha = (i / pts.length) * age * (ready ? (isMe ? 0.92 : 0.65) : 0.22);
+          ctx.strokeStyle = ready
+            ? (isMe ? `rgba(255, 209, 102, ${alpha})` : `rgba(56, 189, 248, ${alpha})`)
+            : `rgba(148, 163, 184, ${alpha})`;
+          ctx.lineWidth = ready ? (isMe ? 6 : 4) : 2.5;
+          ctx.beginPath();
+          ctx.moveTo(a.x * TILE_SIZE + TILE_SIZE / 2, a.y * TILE_SIZE + TILE_SIZE / 2);
+          ctx.lineTo(b.x * TILE_SIZE + TILE_SIZE / 2, b.y * TILE_SIZE + TILE_SIZE / 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      alive.forEach(e => {
+        if (e.x < sx || e.x > ex || e.y < sy || e.y > ey || !isVisible(e.x, e.y)) return;
+        const cx = e.x * TILE_SIZE + TILE_SIZE / 2, cy = e.y * TILE_SIZE + TILE_SIZE / 2;
+        const ready = isCdReady(e, nowMs);
+
+        if (e.id === focus.id) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, TILE_SIZE * 0.42, 0, Math.PI * 2);
+          ctx.strokeStyle = ready ? '#ffd166' : '#64748b';
+          ctx.lineWidth = ready ? 3 : 1.8;
+          ctx.stroke();
+        }
+
+        if (ready && (e.id === myId || e.id === focus.id)) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, TILE_SIZE * 0.34, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(52, 211, 153, 0.85)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '29px serif'; ctx.fillText(PIECE_INFO[e.type]?.symbol || '♟', cx, cy);
+        ctx.font = '10px sans-serif'; ctx.fillText(e.isBot ? `🤖 ${e.name}` : e.name, cx, cy - 19);
+      });
+
+      if (tickState?.lightningElapsed >= 0 && tickState.lightningBolt) {
+        ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 3.5; ctx.beginPath();
+        tickState.lightningBolt.pts.forEach((p, i) => {
+          const px = p.x * TILE_SIZE + TILE_SIZE / 2, py = p.y * TILE_SIZE + TILE_SIZE / 2;
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 雨天粒子：以螢幕座標繪製，移動鏡頭時仍會持續下雨。
+      if (matchRainFlag && tickState?.introPhase === 'playing') {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(186, 213, 235, 0.42)';
+        ctx.lineWidth = 1.15;
+        for (const drop of rainDrops) {
+          const x = drop.x * canvas.width;
+          const y = drop.y * canvas.height;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + drop.drift, y + drop.length);
+          ctx.stroke();
+          drop.x += drop.drift / canvas.width;
+          drop.y += drop.speed / canvas.height;
+          if (drop.y > 1.05 || drop.x < -0.05) {
+            drop.x = Math.random() * 1.08;
+            drop.y = -0.08 - Math.random() * 0.25;
+          }
+        }
+        ctx.restore();
+      }
+
+      // 閃電時短暫照亮整個畫面，隨後立即回到雨天黑暗視野。
+      if (matchRainFlag && tickState?.lightningElapsed >= 0) {
+        const flashTime = tickState.lightningElapsed;
+        let flashAlpha = 0;
+        if (flashTime < 0.10) flashAlpha = 0.88;
+        else if (flashTime < 0.18) flashAlpha = 0.22;
+        else if (flashTime < 0.25) flashAlpha = 0.62;
+        if (flashAlpha > 0) {
+          ctx.save();
+          ctx.fillStyle = `rgba(255,255,255,${flashAlpha})`;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.restore();
+        }
+      }
+
+      if (!entities.length && document.getElementById('countdown-overlay').style.display === 'none') {
+        ctx.fillStyle = '#94a3b8'; ctx.font = '18px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('同步棋盤與棋子中...', canvas.width / 2, canvas.height / 2);
+      }
+
+      drawMinimap(alive, focus, isVisible, rainDarkness && !lightningReveal, visionR);
+      requestAnimationFrame(render);
+    }
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
