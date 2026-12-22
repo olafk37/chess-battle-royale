@@ -25,7 +25,7 @@ const PROMOTE_XP = 100;
 const STEP_UPGRADE_XP = 30;
 const PROMOTE_OVERFLOW_LOSS = 0; // 升變溢位經驗 100% 保留
 
-app.use(express.static(path.join(__dirname, '..', 'client')));
+app.use(express.static(path.join(__dirname, 'client')));
 
 const rooms = new Map();
 let roomSeq = 1;
